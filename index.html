@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>今天吃什么 · 点餐转盘</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: linear-gradient(160deg, #fff7ed 0%, #ffedd5 45%, #fed7aa 100%);
+    display: flex; flex-direction: column; align-items: center;
+    min-height: 100vh; padding: 20px 16px 32px;
+    overflow-x: hidden;
+  }
+  h1 { font-size: 26px; color: #9a3412; letter-spacing: 2px; margin-top: 6px; }
+  .sub { font-size: 13px; color: #c2703d; margin: 6px 0 18px; }
+  .wheel-wrap { position: relative; width: min(88vw, 360px); aspect-ratio: 1; }
+  #wheel {
+    width: 100%; height: 100%; border-radius: 50%;
+    box-shadow: 0 10px 30px rgba(154,52,18,.25), inset 0 0 0 6px #fff, inset 0 0 0 10px #fdba74;
+  }
+  .pointer {
+    position: absolute; top: -6px; left: 50%; transform: translateX(-50%);
+    width: 0; height: 0; z-index: 5;
+    border-left: 16px solid transparent; border-right: 16px solid transparent;
+    border-top: 30px solid #dc2626;
+    filter: drop-shadow(0 3px 4px rgba(0,0,0,.3));
+  }
+  .hub {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%);
+    width: 64px; height: 64px; border-radius: 50%;
+    background: #fff; border: 4px solid #fdba74;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 26px; box-shadow: 0 4px 12px rgba(0,0,0,.15); z-index: 4;
+  }
+  .spin-btn {
+    margin-top: 26px; width: min(80vw, 300px); padding: 16px 0;
+    font-size: 20px; font-weight: 700; letter-spacing: 4px; color: #fff;
+    background: linear-gradient(135deg, #f97316, #ea580c);
+    border: none; border-radius: 999px; cursor: pointer;
+    box-shadow: 0 8px 20px rgba(234,88,12,.4);
+    transition: transform .15s, opacity .2s;
+  }
+  .spin-btn:active { transform: scale(.96); }
+  .spin-btn:disabled { opacity: .55; }
+  .mask {
+    position: fixed; inset: 0; z-index: 50;
+    background: rgba(60, 25, 5, .5); backdrop-filter: blur(3px);
+    display: none;
+  }
+  .mask.show { display: block; animation: fade .25s; }
+  @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+  .result-card {
+    position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    width: min(86vw, 340px); z-index: 51;
+    background: #fff; border-radius: 20px; padding: 26px 22px 22px;
+    box-shadow: 0 16px 48px rgba(0,0,0,.3);
+    text-align: center; display: none;
+  }
+  .result-card.show { display: block; animation: pop .35s cubic-bezier(.34,1.56,.64,1); }
+  @keyframes pop {
+    from { transform: translate(-50%,-50%) scale(.7); opacity: 0; }
+    to { transform: translate(-50%,-50%) scale(1); opacity: 1; }
+  }
+  .result-label { font-size: 13px; color: #9a3412; }
+  .result-name { font-size: 30px; font-weight: 800; color: #ea580c; margin: 6px 0; }
+  .result-tip { font-size: 13px; color: #78716c; line-height: 1.6; }
+  .result-actions { display: flex; gap: 10px; margin-top: 16px; }
+  .result-actions button {
+    flex: 1; padding: 12px 0; font-size: 15px; border-radius: 12px;
+    border: none; cursor: pointer; font-weight: 600;
+  }
+  .btn-again { background: #fff7ed; color: #ea580c; border: 1.5px solid #fdba74 !important; }
+  .btn-ok { background: #ea580c; color: #fff; }
+  .history { margin-top: 18px; width: min(92vw, 380px); font-size: 13px; color: #a8734a; text-align: center; min-height: 20px; }
+  .history b { color: #9a3412; }
+  .footer { margin-top: auto; padding-top: 24px; font-size: 12px; color: #c99a78; }
+  .confetti { position: fixed; top: -10px; z-index: 99; pointer-events: none;
+    width: 10px; height: 14px; border-radius: 2px;
+    animation: fall linear forwards; }
+  @keyframes fall {
+    to { transform: translateY(105vh) rotate(720deg); opacity: .9; }
+  }
+</style>
+</head>
+<body>
+  <h1>🍚 今天吃什么</h1>
+  <div class="sub">纠结救星 · 成都打工人单人餐专属转盘</div>
+  <div class="wheel-wrap">
+    <div class="pointer"></div>
+    <canvas id="wheel"></canvas>
+    <div class="hub">🥢</div>
+  </div>
+  <button class="spin-btn" id="spinBtn">转！</button>
+  <div class="mask" id="mask"></div>
+  <div class="result-card" id="resultCard" role="dialog" aria-modal="true">
+    <div class="result-label">✨ 天意如此，中午就吃 ✨</div>
+    <div class="result-name" id="resultName"></div>
+    <div class="result-tip" id="resultTip"></div>
+    <div class="result-actions">
+      <button class="btn-again" id="againBtn">不信，再转一次</button>
+      <button class="btn-ok" id="okBtn">就它了 ✔</button>
+    </div>
+  </div>
+  <div class="history" id="history"></div>
+  <div class="footer">为爱纠结的你而做 ❤</div>
+<script>
+const foods = [
+  { name: "塔斯汀汉堡", color: "#f97316", tip: "现烤饼皮中国汉堡，人均 ¥15-20，套餐管饱" },
+  { name: "冒菜",       color: "#ef4444", tip: "一个人的小火锅，人均 ¥18-25，加份冒节子更香" },
+  { name: "小火锅",     color: "#dc2626", tip: "旋转小火锅人均 ¥25-35，热乎解馋" },
+  { name: "藤椒泡面",   color: "#84cc16", tip: "加蛋加肠加青菜，¥8 搞定，懒人快乐面" },
+  { name: "烧烤",       color: "#b45309", tip: "单人把把烧 ¥25-40，来份烤脑花配唯怡" },
+  { name: "串串香",     color: "#f59e0b", tip: "按签签算钱，人均 ¥25-35，想吃什么拿什么" },
+  { name: "担担面",     color: "#fb923c", tip: "成都老字号，一碗 ¥12-16，干拌更香" },
+  { name: "麻辣烫",     color: "#e11d48", tip: "自选称重，人均 ¥15-22，汤底配米饭绝了" },
+  { name: "黄焖鸡米饭", color: "#a16207", tip: "米饭免费续，人均 ¥16-20，下饭神器" },
+  { name: "螺蛳粉",     color: "#65a30d", tip: "加鸭脚炸蛋，人均 ¥15-20，酸爽上头" },
+  { name: "麻婆豆腐饭", color: "#ea580c", tip: "川菜经典盖饭，人均 ¥14-18，便宜又下饭" },
+  { name: "龙抄手",     color: "#d97706", tip: "红油抄手配碗澄清汤，人均 ¥13-18" },
+];
+
+const canvas = document.getElementById("wheel");
+const ctx = canvas.getContext("2d");
+const dpr = window.devicePixelRatio || 1;
+const size = canvas.clientWidth;
+canvas.width = size * dpr;
+canvas.height = size * dpr;
+ctx.scale(dpr, dpr);
+
+const cx = size / 2, cy = size / 2, r = size / 2 - 4;
+const seg = (Math.PI * 2) / foods.length;
+let angle = 0, spinning = false;
+
+function draw() {
+  ctx.clearRect(0, 0, size, size);
+  foods.forEach((f, i) => {
+    const a0 = angle + i * seg;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, r, a0, a0 + seg);
+    ctx.closePath();
+    ctx.fillStyle = f.color;
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,.7)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(a0 + seg / 2);
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#fff";
+    ctx.font = "bold " + (size < 340 ? 13 : 15) + "px 'PingFang SC', sans-serif";
+    ctx.shadowColor = "rgba(0,0,0,.35)";
+    ctx.shadowBlur = 3;
+    ctx.fillText(f.name, r - 14, 5);
+    ctx.restore();
+  });
+}
+draw();
+
+function easeOut(t) { return 1 - Math.pow(1 - t, 3); }
+
+function spin() {
+  if (spinning) return;
+  spinning = true;
+  document.getElementById("spinBtn").disabled = true;
+  closeModal();
+  const turns = 5 + Math.random() * 3;
+  const target = Math.random() * Math.PI * 2;
+  const startAngle = angle;
+  const total = turns * Math.PI * 2 + target;
+  const duration = 4200;
+  const t0 = performance.now();
+  function frame(now) {
+    const t = Math.min((now - t0) / duration, 1);
+    angle = startAngle + total * easeOut(t);
+    draw();
+    if (t < 1) requestAnimationFrame(frame);
+    else finish();
+  }
+  requestAnimationFrame(frame);
+
+  function finish() {
+    const pointerA = -Math.PI / 2;
+    let rel = (pointerA - angle) % (Math.PI * 2);
+    if (rel < 0) rel += Math.PI * 2;
+    const idx = Math.floor(rel / seg) % foods.length;
+    const f = foods[idx];
+    document.getElementById("resultName").textContent = f.name;
+    document.getElementById("resultTip").textContent = f.tip;
+    document.getElementById("resultCard").classList.add("show");
+    document.getElementById("mask").classList.add("show");
+    document.getElementById("spinBtn").disabled = false;
+    document.getElementById("spinBtn").textContent = "再转！";
+    spinning = false;
+    confetti();
+    recordHistory(f.name);
+  }
+}
+
+function confetti() {
+  const colors = ["#f97316","#ef4444","#fbbf24","#84cc16","#38bdf8","#e11d48"];
+  for (let i = 0; i < 40; i++) {
+    const c = document.createElement("div");
+    c.className = "confetti";
+    c.style.left = Math.random() * 100 + "vw";
+    c.style.background = colors[Math.floor(Math.random() * colors.length)];
+    c.style.animationDuration = (1.5 + Math.random() * 1.5) + "s";
+    c.style.animationDelay = Math.random() * 0.4 + "s";
+    document.body.appendChild(c);
+    setTimeout(() => c.remove(), 3500);
+  }
+}
+
+let picks = [];
+function recordHistory(name) {
+  picks.unshift(name);
+  if (picks.length > 5) picks.pop();
+  document.getElementById("history").innerHTML =
+    "转盘记录：" + picks.map((p, i) => i === 0 ? "<b>" + p + "</b>" : p).join(" → ");
+}
+
+function closeModal() {
+  document.getElementById("resultCard").classList.remove("show");
+  document.getElementById("mask").classList.remove("show");
+}
+document.getElementById("mask").addEventListener("click", closeModal);
+
+document.getElementById("spinBtn").addEventListener("click", spin);
+document.getElementById("againBtn").addEventListener("click", spin);
+document.getElementById("okBtn").addEventListener("click", () => {
+  const name = document.getElementById("resultName").textContent;
+  document.getElementById("resultTip").textContent = "✅ " + name + "，出发！祝用餐愉快～";
+  confetti();
+  setTimeout(closeModal, 1200);
+});
+</script>
+</body>
+</html>
